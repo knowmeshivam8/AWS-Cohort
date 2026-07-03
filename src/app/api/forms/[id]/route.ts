@@ -33,12 +33,17 @@ export async function GET(
     return NextResponse.json({ success: true, data: form });
   } catch (error: any) {
     console.error("GET Form by ID Error:", error);
-    // Mock response for local dev if table doesn't exist
-    if (error.name === "ResourceNotFoundException") {
+    // Mock response for local dev if table doesn't exist or credentials are missing
+    if (
+      error.name === "ResourceNotFoundException" ||
+      error.name === "CredentialsProviderError" ||
+      error.name === "UnrecognizedClientException" ||
+      error.message?.includes("Region is missing")
+    ) {
        return NextResponse.json({ success: true, data: {
            id,
            title: "Sample Local Form",
-           description: "DynamoDB table not found, showing mock data.",
+           description: "AWS credentials not provided. Showing mock data for portfolio demo.",
            fields: []
        } });
     }
@@ -76,6 +81,17 @@ export async function PUT(
     return NextResponse.json({ success: true, data: updatedForm });
   } catch (error: any) {
     console.error("PUT Form Error:", error);
+    // Mock fallback for local dev or missing credentials
+    if (
+      error.name === "ResourceNotFoundException" ||
+      error.name === "CredentialsProviderError" ||
+      error.name === "UnrecognizedClientException" ||
+      error.message?.includes("Region is missing")
+    ) {
+      console.log("[DEV] DynamoDB unavailable — returning mock success for PUT");
+      const body = await request.json().catch(() => ({}));
+      return NextResponse.json({ success: true, data: { formId: id, ...body } });
+    }
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
 }

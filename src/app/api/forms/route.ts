@@ -37,8 +37,13 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: true, data: userForms });
   } catch (error: any) {
     console.error("GET Forms Error:", error);
-    // Return empty array for local dev if table doesn't exist
-    if (error.name === "ResourceNotFoundException") {
+    // Return empty array for local dev if table doesn't exist or credentials missing
+    if (
+      error.name === "ResourceNotFoundException" ||
+      error.name === "CredentialsProviderError" ||
+      error.name === "UnrecognizedClientException" ||
+      error.message?.includes("Region is missing")
+    ) {
        return NextResponse.json({ success: true, data: [] });
     }
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
