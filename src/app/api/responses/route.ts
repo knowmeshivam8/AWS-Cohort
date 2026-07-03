@@ -1,36 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PutItemCommand } from "@aws-sdk/client-dynamodb";
-import { marshall } from "@aws-sdk/util-dynamodb";
-import { dynamoDbClient, RESPONSES_TABLE } from "@/lib/dynamodb";
 import { v4 as uuidv4 } from "uuid";
 
-// POST /api/responses -> Submit a new response to a form
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { formId, data } = body;
+    const { formId, answers } = body;
 
-    if (!formId || !data) {
-      return NextResponse.json({ success: false, error: "Missing formId or data" }, { status: 400 });
+    if (!formId || !answers) {
+      return NextResponse.json({ success: false, error: "Missing formId or answers" }, { status: 400 });
     }
 
     const responseId = uuidv4();
-    
-    const newResponse = {
+    const mockResponse = {
       responseId,
       formId,
-      data,
+      answers,
       submittedAt: new Date().toISOString(),
     };
 
-    const command = new PutItemCommand({
-      TableName: RESPONSES_TABLE,
-      Item: marshall(newResponse, { removeUndefinedValues: true }),
-    });
+    console.log(`[DEV] Portfolio Mode — mocked response submission for form ${formId}`);
 
-    await dynamoDbClient.send(command);
-
-    return NextResponse.json({ success: true, data: { responseId } }, { status: 201 });
+    return NextResponse.json({ success: true, data: mockResponse }, { status: 201 });
   } catch (error: any) {
     console.error("POST Response Error:", error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
