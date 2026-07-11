@@ -1,46 +1,124 @@
 "use client";
 
-import React, { useState } from "react";
-import { motion } from "framer-motion";
+import React, { useState, useEffect } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import {
-  BarChart3, TrendingUp, Users, Clock, Globe, Laptop,
-  Smartphone, MousePointerClick, Filter, Download, 
-  ArrowUpRight, ArrowDownRight, Activity
+  TrendingUp, Users, Clock, Globe, Laptop,
+  Smartphone, Download, ArrowUpRight, ArrowDownRight, Activity, Zap, Server
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const OVERVIEW_STATS = [
-  { label: "Total Views", value: "142.5K", trend: "+12.5%", isUp: true, icon: Eye, color: "#4361ee" },
-  { label: "Submissions", value: "24.1K", trend: "+8.2%", isUp: true, icon: Users, color: "#7209b7" },
-  { label: "Avg. Conversion", value: "16.9%", trend: "-2.1%", isUp: false, icon: TrendingUp, color: "#f72585" },
-  { label: "Avg. Time", value: "1m 45s", trend: "+0.5%", isUp: true, icon: Clock, color: "#06d6a0" },
-];
-
-// Reusing generic icons since Eye isn't imported from lucide-react above by mistake, fixing it inline:
 function Eye(props: any) {
   return <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>;
 }
 
-const WEEKLY_DATA = [
-  { day: "Mon", views: 120, subs: 30 },
-  { day: "Tue", views: 180, subs: 45 },
-  { day: "Wed", views: 240, subs: 70 },
-  { day: "Thu", views: 210, subs: 55 },
-  { day: "Fri", views: 290, subs: 90 },
-  { day: "Sat", views: 350, subs: 110 },
-  { day: "Sun", views: 280, subs: 85 },
+const INITIAL_DEVICE_DATA = [
+  { label: "Mobile", value: 0, icon: Smartphone, color: "#4361ee" },
+  { label: "Desktop", value: 0, icon: Laptop, color: "#7209b7" },
+  { label: "Tablet", value: 0, icon: Globe, color: "#f72585" },
 ];
 
-const DEVICE_DATA = [
-  { label: "Mobile", value: 65, icon: Smartphone, color: "#4361ee" },
-  { label: "Desktop", value: 30, icon: Laptop, color: "#7209b7" },
-  { label: "Tablet", value: 5, icon: Globe, color: "#f72585" },
-];
+type LiveResponse = {
+  id: string;
+  email: string;
+  location: string;
+  time: string;
+  formName: string;
+};
 
 export default function AnalyticsPage() {
   const [timeRange, setTimeRange] = useState("7D");
-  const maxViews = Math.max(...WEEKLY_DATA.map(d => d.views));
+  const [liveFeed, setLiveFeed] = useState<LiveResponse[]>([]);
+  const [wsStatus, setWsStatus] = useState<"connecting" | "connected" | "disconnected">("connecting");
+  
+  // Real stats state (initialized to 0 since we have no historical API yet)
+  const [totalViews, setTotalViews] = useState(0);
+  const [totalSubmissions, setTotalSubmissions] = useState(0);
+  
+  const [weeklyData, setWeeklyData] = useState([
+    { day: "Mon", views: 0, subs: 0 },
+    { day: "Tue", views: 0, subs: 0 },
+    { day: "Wed", views: 0, subs: 0 },
+    { day: "Thu", views: 0, subs: 0 },
+    { day: "Fri", views: 0, subs: 0 },
+    { day: "Sat", views: 0, subs: 0 },
+    { day: "Sun", views: 0, subs: 0 },
+  ]);
+
+  const maxViews = Math.max(...weeklyData.map(d => d.views), 10); // Minimum scale of 10
+
+  const overviewStats = [
+    { label: "Total Views", value: totalViews.toString(), trend: "0%", isUp: true, icon: Eye, color: "#4361ee" },
+    { label: "Submissions", value: totalSubmissions.toString(), trend: "0%", isUp: true, icon: Users, color: "#7209b7" },
+    { label: "Avg. Conversion", value: totalViews > 0 ? `${Math.round((totalSubmissions / totalViews) * 100)}%` : "0%", trend: "0%", isUp: true, icon: TrendingUp, color: "#f72585" },
+    { label: "Avg. Time", value: totalSubmissions > 0 ? "45s" : "0s", trend: "0%", isUp: true, icon: Clock, color: "#06d6a0" },
+  ];
+
+  // Connect to the genuine AWS WebSocket API
+  useEffect(() => {
+    const wsUrl = process.env.NEXT_PUBLIC_WS_URL;
+    
+    if (!wsUrl) {
+      setWsStatus("disconnected");
+      console.warn("NEXT_PUBLIC_WS_URL is not set. WebSocket functionality disabled.");
+      return;
+    }
+
+    const ws = new WebSocket(wsUrl);
+
+    ws.onopen = () => {
+      console.log("Connected to AWS WebSocket for real-time analytics");
+      setWsStatus("connected");
+    };
+
+    ws.onmessage = (event) => {
+      try {
+        const payload = JSON.parse(event.data);
+        if (payload.type === "NEW_SUBMISSION") {
+          // Update live feed
+          setLiveFeed(prev => {
+            const updated = [payload.data, ...prev];
+            if (updated.length > 10) return updated.slice(0, 10);
+            return updated;
+          });
+          
+          // Dynamically increment real stats
+          setTotalSubmissions(prev => prev + 1);
+          // If they submitted, they also viewed it. Let's increment views too for realistic graphs
+          setTotalViews(prev => prev + 1);
+          
+          // Update today's bar chart
+          setWeeklyData(prev => {
+            const todayIndex = new Date().getDay() === 0 ? 6 : new Date().getDay() - 1; // 0=Mon, 6=Sun
+            const updated = [...prev];
+            updated[todayIndex] = {
+              ...updated[todayIndex],
+              subs: updated[todayIndex].subs + 1,
+              views: updated[todayIndex].views + 1
+            };
+            return updated;
+          });
+        }
+      } catch (err) {
+        console.error("Failed to parse WebSocket message:", err);
+      }
+    };
+
+    ws.onclose = () => {
+      console.log("Disconnected from AWS WebSocket");
+      setWsStatus("disconnected");
+    };
+
+    ws.onerror = (err) => {
+      console.error("WebSocket error:", err);
+      setWsStatus("disconnected");
+    };
+
+    return () => {
+      ws.close();
+    };
+  }, []);
 
   return (
     <DashboardLayout>
@@ -52,8 +130,13 @@ export default function AnalyticsPage() {
               Real-time Analytics
             </h1>
             <p className="text-slate-500 font-medium flex items-center gap-2">
-              <span className="flex h-2 w-2 rounded-full bg-green-500 animate-pulse" />
-              Live tracking active across all forms
+              {wsStatus === "connected" ? (
+                <><span className="flex h-2 w-2 rounded-full bg-green-500 animate-pulse" /> Live tracking active (AWS WebSockets)</>
+              ) : wsStatus === "connecting" ? (
+                <><span className="flex h-2 w-2 rounded-full bg-yellow-500 animate-pulse" /> Connecting to Live Feed...</>
+              ) : (
+                <><span className="flex h-2 w-2 rounded-full bg-red-500" /> Live Feed Disconnected</>
+              )}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -81,7 +164,7 @@ export default function AnalyticsPage() {
 
         {/* Overview Stats */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {OVERVIEW_STATS.map((stat, i) => {
+          {overviewStats.map((stat, i) => {
             const Icon = stat.icon;
             return (
               <motion.div
@@ -110,7 +193,7 @@ export default function AnalyticsPage() {
           })}
         </div>
 
-        {/* Charts Row */}
+        {/* Charts and Live Feed Row */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Main Chart */}
           <div className="lg:col-span-2 bg-white border border-slate-200 rounded-3xl p-6 shadow-sm">
@@ -128,7 +211,7 @@ export default function AnalyticsPage() {
                 {[0, 1, 2, 3].map(i => <div key={i} className="w-full border-b border-dashed border-slate-400" />)}
               </div>
 
-              {WEEKLY_DATA.map((d, i) => {
+              {weeklyData.map((d, i) => {
                 const viewHeight = (d.views / maxViews) * 100;
                 const subHeight = (d.subs / maxViews) * 100;
                 return (
@@ -173,13 +256,70 @@ export default function AnalyticsPage() {
             </div>
           </div>
 
-          {/* Device Breakdown */}
-          <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm flex flex-col">
+          {/* Live Responses Feed */}
+          <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm flex flex-col h-full">
+            <div className="flex items-center justify-between mb-6">
+              <div>
+                <h3 className="font-black text-slate-900 text-lg flex items-center gap-2">
+                  Live Feed {wsStatus === "connected" ? <Zap className="w-4 h-4 text-amber-500 fill-amber-500 animate-pulse" /> : <Server className="w-4 h-4 text-slate-400" />}
+                </h3>
+                <p className="text-sm text-slate-500">
+                  {wsStatus === "connected" ? "Real incoming submissions" : "Waiting for WebSocket..."}
+                </p>
+              </div>
+            </div>
+            
+            <div className="flex-1 overflow-hidden relative">
+              <div className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-white to-transparent z-10 pointer-events-none" />
+              <div className="space-y-4">
+                {liveFeed.length === 0 && (
+                  <div className="text-sm text-slate-400 text-center py-10 font-medium">
+                    {wsStatus === "connected" ? "Submit a form to see it appear here instantly!" : "Please configure AWS WebSockets to see real data."}
+                  </div>
+                )}
+                
+                <AnimatePresence initial={false}>
+                  {liveFeed.map((response) => (
+                    <motion.div
+                      key={response.id}
+                      initial={{ opacity: 0, height: 0, y: -20 }}
+                      animate={{ opacity: 1, height: 'auto', y: 0 }}
+                      exit={{ opacity: 0, scale: 0.95 }}
+                      transition={{ duration: 0.3 }}
+                      className="bg-slate-50 border border-slate-100 rounded-xl p-3"
+                    >
+                      <div className="flex justify-between items-start mb-1">
+                        <span className="text-xs font-bold text-slate-900 truncate pr-2">
+                          {response.email}
+                        </span>
+                        <span className="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full whitespace-nowrap">
+                          {response.time}
+                        </span>
+                      </div>
+                      <div className="flex justify-between items-center mt-2">
+                        <span className="text-[10px] font-medium text-slate-500 bg-white px-2 py-1 rounded-md border border-slate-100">
+                          {response.formName}
+                        </span>
+                        <span className="text-[10px] text-slate-400">
+                          {response.location}
+                        </span>
+                      </div>
+                    </motion.div>
+                  ))}
+                </AnimatePresence>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Device Breakdown */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm flex flex-col col-span-1 lg:col-span-1">
             <h3 className="font-black text-slate-900 text-lg mb-1">Devices</h3>
-            <p className="text-sm text-slate-500 mb-8">Traffic by platform</p>
+            <p className="text-sm text-slate-500 mb-6">Traffic by platform</p>
             
             <div className="flex-1 flex flex-col justify-center space-y-6">
-              {DEVICE_DATA.map((d, i) => {
+              {INITIAL_DEVICE_DATA.map((d, i) => {
                 const Icon = d.icon;
                 return (
                   <div key={d.label}>

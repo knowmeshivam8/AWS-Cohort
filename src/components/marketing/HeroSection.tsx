@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { motion, useAnimation, AnimatePresence } from "framer-motion";
+import { motion, useAnimation, AnimatePresence, useMotionValue, useTransform, useSpring } from "framer-motion";
 import Link from "next/link";
 import { ArrowRight, Sparkles, Play, Star, Users, FileText, Zap, Shield, Globe } from "lucide-react";
 
@@ -132,9 +132,36 @@ function FloatingCard({ card, index }: { card: typeof FLOATING_CARDS[0]; index: 
 
 export function HeroSection() {
   const [isVideoOpen, setIsVideoOpen] = useState(false);
+  
+  // 3D Parallax state
+  const mouseX = useMotionValue(0);
+  const mouseY = useMotionValue(0);
+  
+  const rotateX = useSpring(useTransform(mouseY, [-0.5, 0.5], [10, -10]), { damping: 30, stiffness: 100 });
+  const rotateY = useSpring(useTransform(mouseX, [-0.5, 0.5], [-10, 10]), { damping: 30, stiffness: 100 });
+
+  function handleMouseMove(event: React.MouseEvent<HTMLDivElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const width = rect.width;
+    const height = rect.height;
+    const mouseXPos = event.clientX - rect.left;
+    const mouseYPos = event.clientY - rect.top;
+    
+    mouseX.set(mouseXPos / width - 0.5);
+    mouseY.set(mouseYPos / height - 0.5);
+  }
+  
+  function handleMouseLeave() {
+    mouseX.set(0);
+    mouseY.set(0);
+  }
 
   return (
-    <section className="relative min-h-[100vh] flex flex-col items-center justify-center overflow-hidden bg-white pt-12 pb-24">
+    <section 
+      className="relative min-h-[100vh] flex flex-col items-center justify-center overflow-hidden bg-white pt-12 pb-24"
+      onMouseMove={handleMouseMove}
+      onMouseLeave={handleMouseLeave}
+    >
       {/* Aurora background layers */}
       <div className="absolute inset-0 pointer-events-none">
         <div className="absolute top-[-20%] left-[-10%] w-[70%] h-[70%] bg-[#4361ee] rounded-full opacity-[0.06] blur-[120px] animate-aurora" />
@@ -302,11 +329,15 @@ export function HeroSection() {
 
         {/* Hero dashboard mockup */}
         <motion.div
-          initial={{ opacity: 0, y: 80, rotateX: 12 }}
-          animate={{ opacity: 1, y: 0, rotateX: 0 }}
+          initial={{ opacity: 0, y: 80, rotateX: 15, scale: 0.9 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: 1.2, delay: 0.65, type: "spring", stiffness: 40, damping: 20 }}
-          style={{ perspective: "1200px" }}
-          className="w-full max-w-6xl"
+          style={{ 
+            perspective: "1200px",
+            rotateX: rotateX,
+            rotateY: rotateY,
+          }}
+          className="w-full max-w-6xl z-20 relative group"
         >
           {/* Browser chrome mockup */}
           <div className="relative rounded-[2rem] border border-slate-200/80 bg-white shadow-[0_40px_120px_rgba(0,0,0,0.15)] overflow-hidden">

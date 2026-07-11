@@ -96,14 +96,21 @@ const FEATURES = [
               <span style={{ color: item.color }}>{item.pct}%</span>
             </div>
             <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-              <motion.div
-                className="h-full rounded-full"
-                style={{ backgroundColor: item.color }}
-                initial={{ width: 0 }}
-                whileInView={{ width: `${item.pct}%` }}
-                viewport={{ once: true }}
-                transition={{ duration: 1, delay: i * 0.2, ease: "easeOut" }}
-              />
+                <motion.div
+                  className="h-full rounded-full relative overflow-hidden"
+                  style={{ backgroundColor: item.color }}
+                  initial={{ width: 0 }}
+                  whileInView={{ width: `${item.pct}%` }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 1.5, delay: i * 0.2 + 0.3, ease: "circOut" }}
+                >
+                  <motion.div 
+                    className="absolute inset-0 bg-white/30"
+                    initial={{ x: "-100%" }}
+                    whileInView={{ x: "200%" }}
+                    transition={{ duration: 1.5, repeat: Infinity, ease: "linear", delay: i * 0.2 + 1 }}
+                  />
+                </motion.div>
             </div>
           </div>
         ))}
