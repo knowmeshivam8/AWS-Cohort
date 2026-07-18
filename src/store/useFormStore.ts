@@ -39,6 +39,7 @@ interface FormStore {
   togglePreviewMode: () => void;
   clearFields: () => void;
   loadTemplate: () => void;
+  hydrateFromAI: (fields: Omit<FormField, "id">[]) => void;
 }
 
 const generateId = () => Math.random().toString(36).substr(2, 9);
@@ -157,7 +158,19 @@ export const useFormStore = create<FormStore>((set) => ({
       ]
     },
     activeFieldId: "temp-1"
-  }))
+  })),
+
+  hydrateFromAI: (newFields) => set((state) => {
+    // Generate IDs for fields created by AI
+    const fieldsWithIds = newFields.map(field => ({
+      ...field,
+      id: generateId()
+    }));
+    return {
+      form: { ...state.form, fields: fieldsWithIds },
+      activeFieldId: null
+    };
+  })
 }));
 
 export const createDefaultField = (type: FieldType): FormField => {

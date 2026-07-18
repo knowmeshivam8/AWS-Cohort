@@ -227,5 +227,9 @@ export class InfrastructureStack extends cdk.Stack {
       value: `wss://${webSocketApi.ref}.execute-api.${this.region}.amazonaws.com/${stage.stageName}`,
       description: 'Add this to NEXT_PUBLIC_WS_URL in .env.local',
     });
+    new cdk.CfnOutput(this, 'NextJsIamRequirement', {
+      value: 'ses:SendEmail',
+      description: 'The Next.js environment requires IAM permission to send SES emails.',
+    });
   }
 }

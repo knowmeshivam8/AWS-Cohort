@@ -1,0 +1,27 @@
+# AWS SES Verification Instructions
+
+To use the transactional email feature in Module 9, you must verify an email address or a domain in AWS Simple Email Service (SES). By default, AWS places your SES account in a "sandbox", meaning you can ONLY send emails TO verified identities (and FROM verified identities).
+
+## How to verify an Email Address
+
+1. Log in to the AWS Management Console.
+2. Search for **Amazon SES** and open the SES dashboard.
+3. In the left navigation pane, under **Configuration**, click on **Verified identities**.
+4. Click the **Create identity** button.
+5. Select **Email address** as the identity type.
+6. Enter the email address you want to use (e.g., `noreply@yourdomain.com`).
+7. Click **Create identity**.
+8. AWS will send a verification email to that address. Open your inbox, find the email from AWS, and click the verification link.
+
+Once verified, the "Identity status" will change to **Verified**.
+
+## Using the Verified Identity
+
+1. In your Next.js application environment (`.env.local`), ensure you set:
+   ```env
+   SES_SOURCE_EMAIL=verified_email@yourdomain.com
+   ADMIN_EMAIL=verified_email@yourdomain.com
+   ```
+2. Note: Until you request production access (moving out of the SES sandbox), *both* the sender and recipient emails must be verified. If you test the form with a random unverified email address, the confirmation email will fail silently (or log an SES Error in the console).
+
+To exit the sandbox, you must submit a request to AWS Support via the SES console explaining your use case.

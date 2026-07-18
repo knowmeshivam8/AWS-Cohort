@@ -4,16 +4,28 @@ import React, { useEffect } from "react";
 import { FormBuilder } from "@/components/builder/FormBuilder";
 import { Button } from "@/components/ui/button";
 import { useFormStore } from "@/store/useFormStore";
-import { Layers, ChevronLeft } from "lucide-react";
+import { Layers, ChevronLeft, Sparkles, Loader2 } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
+import {
+  Modal,
+  ModalContent,
+  ModalHeader,
+  ModalTitle,
+  ModalDescription,
+  ModalFooter,
+} from "@/components/ui/modal";
+import { Textarea } from "@/components/ui/textarea";
 
 export default function EditFormPage() {
   const { id } = useParams();
   const router = useRouter();
-  const { isPreviewMode, togglePreviewMode, form } = useFormStore();
+  const { isPreviewMode, togglePreviewMode, form, hydrateFromAI } = useFormStore();
 
   const [isSaving, setIsSaving] = React.useState(false);
+  const [isAIModalOpen, setIsAIModalOpen] = React.useState(false);
+  const [aiPrompt, setAiPrompt] = React.useState("");
+  const [isGenerating, setIsGenerating] = React.useState(false);
 
   useEffect(() => {
     console.log(`Loaded form ID: ${id}`);
@@ -39,6 +51,33 @@ export default function EditFormPage() {
       console.error("Error saving form:", error);
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleGenerateAI = async () => {
+    if (!aiPrompt.trim()) return;
+    setIsGenerating(true);
+    try {
+      const response = await fetch("/api/ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: aiPrompt }),
+      });
+      const result = await response.json();
+      if (result.success && result.data) {
+        useFormStore.getState().setFormTitle(result.data.title);
+        useFormStore.getState().setFormDescription(result.data.description);
+        hydrateFromAI(result.data.fields);
+        setIsAIModalOpen(false);
+        setAiPrompt("");
+      } else {
+        alert(result.error || "Failed to generate form");
+      }
+    } catch (error) {
+      console.error("AI Error:", error);
+      alert("Failed to connect to AI");
+    } finally {
+      setIsGenerating(false);
     }
   };
 
@@ -85,6 +124,15 @@ export default function EditFormPage() {
           >
             {isPreviewMode ? "Edit" : "Preview"}
           </Button>
+
+          <Button
+            size="sm"
+            onClick={() => setIsAIModalOpen(true)}
+            className="h-8 px-4 text-xs font-bold rounded-md bg-gradient-to-r from-purple-500 to-indigo-600 hover:from-purple-600 hover:to-indigo-700 text-white shadow-sm flex items-center gap-1.5"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            Generate with AI
+          </Button>
           
           <Button 
             size="sm"
@@ -106,6 +154,52 @@ export default function EditFormPage() {
       <div className="flex-1 overflow-hidden relative bg-slate-50">
         <FormBuilder />
       </div>
+
+      <Modal open={isAIModalOpen} onOpenChange={setIsAIModalOpen}>
+        <ModalContent>
+          <ModalHeader>
+            <ModalTitle className="flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-purple-600" />
+              AI Prompt-to-Form
+            </ModalTitle>
+            <ModalDescription>
+              Describe the form you want to create and let AI do the heavy lifting. It will instantly generate all fields for you.
+            </ModalDescription>
+          </ModalHeader>
+          <div className="py-4">
+            <Textarea
+              placeholder="E.g. A job application form for a frontend developer role, asking for their github, resume, and experience."
+              value={aiPrompt}
+              onChange={(e) => setAiPrompt(e.target.value)}
+              rows={4}
+              className="resize-none focus-visible:ring-purple-500"
+            />
+          </div>
+          <ModalFooter>
+            <Button
+              variant="outline"
+              onClick={() => setIsAIModalOpen(false)}
+              disabled={isGenerating}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleGenerateAI}
+              disabled={!aiPrompt.trim() || isGenerating}
+              className="bg-purple-600 hover:bg-purple-700 text-white"
+            >
+              {isGenerating ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Generating...
+                </>
+              ) : (
+                "Generate Form"
+              )}
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
     </div>
   );
 }
