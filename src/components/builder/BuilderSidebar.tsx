@@ -6,9 +6,10 @@ import { FieldType, useFormStore, createDefaultField } from "@/store/useFormStor
 import { 
   Type, AlignLeft, List, CheckSquare, CircleDot, Binary,
   Calendar, UploadCloud, ToggleLeft, Star, Minus, 
-  Layers, LayoutGrid, GripVertical, FileText, Link
+  Layers, LayoutGrid, GripVertical, FileText, Link, Sparkles
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { AIGenerationModal } from "./AIGenerationModal";
 
 type FieldGroup = {
   group: string;
@@ -91,6 +92,7 @@ export function BuilderSidebar() {
   const [activeTab, setActiveTab] = useState<"Input" | "Choice" | "Advanced">("Input");
   const [activeSidebarView, setActiveSidebarView] = useState<"elements" | "settings" | "design" | "integrations">("elements");
   const [searchQuery, setSearchQuery] = useState("");
+  const [isAIModalOpen, setIsAIModalOpen] = useState(false);
 
   const filteredItems = TAB_GROUPS[activeTab].items.filter((item) =>
     item.label.toLowerCase().includes(searchQuery.toLowerCase())
@@ -146,7 +148,13 @@ export function BuilderSidebar() {
             <div className="px-5 pt-6 pb-4 space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="font-bold text-[11px] tracking-widest text-slate-500">BUILDER</h3>
-                <span className="text-slate-400">...</span>
+                <button 
+                  onClick={() => setIsAIModalOpen(true)}
+                  className="flex items-center gap-1.5 text-[11px] font-bold text-white bg-gradient-to-r from-[#4361ee] to-[#7209b7] px-2.5 py-1 rounded-full shadow-sm hover:opacity-90 transition-opacity"
+                >
+                  <Sparkles className="w-3 h-3" />
+                  AI Generate
+                </button>
               </div>
 
               <div>
@@ -277,6 +285,7 @@ export function BuilderSidebar() {
         )}
 
       </div>
+      <AIGenerationModal isOpen={isAIModalOpen} onClose={() => setIsAIModalOpen(false)} />
     </div>
   );
 }

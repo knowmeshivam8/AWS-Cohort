@@ -18,6 +18,17 @@ import { cn } from "@/lib/utils";
 
 const TEMPLATES = [
   {
+    id: "ai",
+    icon: Sparkles,
+    label: "Generate with AI",
+    desc: "Describe your form and let AI build it instantly",
+    color: "#8a2be2",
+    bg: "from-[#4361ee]/20 to-[#7209b7]/20",
+    border: "border-purple-300 hover:border-purple-500",
+    popular: true,
+    fields: [],
+  },
+  {
     id: "blank",
     icon: FileText,
     label: "Blank Form",
@@ -192,6 +203,7 @@ export default function NewFormPage() {
     selectedFields: [],
   });
   const [isCreating, setIsCreating] = useState(false);
+  const [aiPrompt, setAiPrompt] = useState("");
 
   // When template is chosen, pre-fill fields
   const handleSelectTemplate = (templateId: string) => {
@@ -223,6 +235,85 @@ export default function NewFormPage() {
 
   const [createError, setCreateError] = useState<string | null>(null);
 
+  const getTemplateFields = (templateId: string, fallbackTypes: string[]) => {
+    // Return semantic predefined layouts for our main templates
+    switch (templateId) {
+      case "contact":
+        return [
+          { type: "text", label: "Full Name", required: true, placeholder: "Jane Doe" },
+          { type: "email", label: "Email Address", required: true, placeholder: "jane@example.com" },
+          { type: "phone", label: "Phone Number", required: false, placeholder: "+1 (555) 000-0000" },
+          { type: "textarea", label: "Message", required: true, placeholder: "How can we help you?" },
+        ];
+      case "job":
+        return [
+          { type: "heading", label: "Personal Information", required: false },
+          { type: "text", label: "Full Name", required: true, placeholder: "John Doe" },
+          { type: "email", label: "Email Address", required: true, placeholder: "john@example.com" },
+          { type: "phone", label: "Phone Number", required: true },
+          { type: "text", label: "LinkedIn Profile URL", required: false },
+          { type: "divider", label: "", required: false },
+          { type: "heading", label: "Application Details", required: false },
+          { type: "text", label: "Position Applying For", required: true, placeholder: "e.g. Frontend Developer" },
+          { type: "file", label: "Upload Resume / CV", required: true },
+          { type: "textarea", label: "Cover Letter", required: false, placeholder: "Tell us why you're a great fit..." },
+        ];
+      case "survey":
+        return [
+          { type: "rating", label: "How would you rate your experience?", required: true },
+          { type: "radio", label: "Would you recommend us to a friend?", required: true, options: ["Definitely", "Maybe", "Not really"] },
+          { type: "textarea", label: "What could we improve?", required: false },
+        ];
+      case "feedback":
+        return [
+          { type: "rating", label: "Overall Satisfaction", required: true },
+          { type: "textarea", label: "What did you love?", required: false },
+          { type: "textarea", label: "What can we improve?", required: false },
+        ];
+      case "registration":
+        return [
+          { type: "text", label: "Full Name", required: true },
+          { type: "email", label: "Email Address", required: true },
+          { type: "text", label: "Organization / Company", required: false },
+          { type: "radio", label: "Ticket Type", required: true, options: ["General Admission", "VIP"] },
+        ];
+      case "order":
+        return [
+          { type: "text", label: "Full Name", required: true },
+          { type: "email", label: "Email Address", required: true },
+          { type: "select", label: "Select Product", required: true, options: ["Basic Plan", "Pro Plan", "Enterprise Plan"] },
+          { type: "number", label: "Quantity", required: true, placeholder: "1" },
+          { type: "textarea", label: "Delivery Address", required: true },
+        ];
+      case "quiz":
+        return [
+          { type: "radio", label: "Question 1", required: true, options: ["Option A", "Option B", "Option C"] },
+          { type: "radio", label: "Question 2", required: true, options: ["Option A", "Option B", "Option C"] },
+          { type: "radio", label: "Question 3", required: true, options: ["Option A", "Option B", "Option C"] },
+        ];
+      default:
+        // For blank or unknown templates, just map the selected field types generically
+        return fallbackTypes.map((type) => {
+          const base = { type, required: false };
+          switch(type) {
+            case 'text': return { ...base, label: 'Short Text' };
+            case 'textarea': return { ...base, label: 'Long Text' };
+            case 'email': return { ...base, label: 'Email Address' };
+            case 'phone': return { ...base, label: 'Phone Number' };
+            case 'select': return { ...base, label: 'Dropdown', options: ['Option 1', 'Option 2'] };
+            case 'checkbox': return { ...base, label: 'Checkbox List', options: ['Option 1'] };
+            case 'radio': return { ...base, label: 'Multiple Choice', options: ['Option 1', 'Option 2'] };
+            case 'number': return { ...base, label: 'Number' };
+            case 'date': return { ...base, label: 'Date Picker' };
+            case 'file': return { ...base, label: 'File Upload' };
+            case 'toggle': return { ...base, label: 'Toggle Switch' };
+            case 'url': return { ...base, label: 'Website URL' };
+            default: return { ...base, label: 'New Field' };
+          }
+        });
+    }
+  };
+
   const handleCreate = async () => {
     const title = formDetails.title.trim();
     if (!title) return;
@@ -236,7 +327,7 @@ export default function NewFormPage() {
         body: JSON.stringify({
           title,
           description: formDetails.description || "Please fill out this form.",
-          fields: [],
+          fields: getTemplateFields(selectedTemplate, selectedFields),
         }),
       });
       console.log("[Wizard] API response status:", response.status);
@@ -256,12 +347,52 @@ export default function NewFormPage() {
     }
   };
 
+  const handleAICreate = async () => {
+    if (!aiPrompt.trim()) return;
+    setCreateError(null);
+    setIsCreating(true);
+    try {
+      // 1. Generate schema
+      const aiRes = await fetch("/api/ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: aiPrompt }),
+      });
+      const aiResult = await aiRes.json();
+      if (!aiRes.ok || !aiResult.success) throw new Error(aiResult.error || "AI Generation failed");
+      
+      const generatedForm = aiResult.data;
+
+      // 2. Create form in DB
+      const dbRes = await fetch("/api/forms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: generatedForm.title,
+          description: generatedForm.description || "Generated by AI",
+          fields: generatedForm.fields,
+        }),
+      });
+      const dbResult = await dbRes.json();
+      if (dbResult.success && dbResult.data?.formId) {
+        router.push(`/dashboard/forms/${dbResult.data.formId}/edit`);
+      } else {
+        throw new Error(dbResult.error || "Failed to save generated form");
+      }
+    } catch (err: any) {
+      console.error("[Wizard] Error generating form:", err);
+      setCreateError(err.message || "Failed to create AI form");
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
 
   const canAdvance =
     step === 1
       ? !!selectedTemplate
       : step === 2
-      ? true // fields are optional
+      ? (selectedTemplate === "ai" ? aiPrompt.trim().length > 0 : true)
       : formDetails.title.trim().length > 0;
 
   const selectedTpl = TEMPLATES.find((t) => t.id === selectedTemplate);
@@ -380,7 +511,7 @@ export default function NewFormPage() {
             </motion.div>
           )}
 
-          {/* STEP 2 — Choose Field Types */}
+          {/* STEP 2 — Choose Field Types OR AI Prompt */}
           {step === 2 && (
             <motion.div
               key="step2"
@@ -389,95 +520,121 @@ export default function NewFormPage() {
               exit={{ opacity: 0, x: -40 }}
               transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
             >
-              <div className="mb-8">
-                <div className="flex items-center gap-3 mb-2">
-                  <h1 className="text-3xl font-black text-slate-900 tracking-tight">
-                    Pick your fields
-                  </h1>
-                  {selectedTpl && (
-                    <span
-                      className="text-sm font-bold px-3 py-1 rounded-full"
-                      style={{ backgroundColor: `${selectedTpl.color}15`, color: selectedTpl.color }}
-                    >
-                      {selectedTpl.label}
-                    </span>
-                  )}
+              {selectedTemplate === "ai" ? (
+                <div className="max-w-2xl mx-auto mt-4 mb-20 space-y-6">
+                  <div className="text-center space-y-3">
+                    <div className="w-16 h-16 bg-gradient-to-br from-[#4361ee]/20 to-[#7209b7]/20 rounded-2xl flex items-center justify-center mx-auto mb-4 border-2 border-purple-100">
+                      <Sparkles className="w-8 h-8 text-[#7209b7]" />
+                    </div>
+                    <h1 className="text-3xl font-black text-slate-900 tracking-tight">
+                      What are you building?
+                    </h1>
+                    <p className="text-slate-500 font-medium">
+                      Describe the purpose of your form and our AI will instantly generate the perfect schema.
+                    </p>
+                  </div>
+                  
+                  <textarea
+                    autoFocus
+                    value={aiPrompt}
+                    onChange={(e) => setAiPrompt(e.target.value)}
+                    placeholder="e.g. A customer satisfaction survey for my local coffee shop..."
+                    className="w-full h-40 p-5 border-2 border-slate-200 bg-white rounded-2xl text-slate-900 font-medium text-base resize-none focus:outline-none focus:border-[#7209b7] focus:ring-4 focus:ring-[#7209b7]/10 transition-all placeholder:text-slate-300"
+                  />
                 </div>
-                <p className="text-slate-500 font-medium">
-                  Select the field types you want in your form. You can add, remove, and reorder everything in the builder.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 mb-6">
-                {FIELD_TYPES.map((field) => {
-                  const Icon = field.icon;
-                  const isSelected = selectedFields.includes(field.id);
-                  return (
-                    <motion.button
-                      key={field.id}
-                      whileHover={{ y: -3 }}
-                      whileTap={{ scale: 0.95 }}
-                      onClick={() => toggleField(field.id)}
-                      className={cn(
-                        "relative flex flex-col items-center gap-2.5 p-4 rounded-2xl border-2 transition-all duration-200 bg-white shadow-sm hover:shadow-md",
-                        isSelected ? "shadow-md" : "border-slate-200 hover:border-slate-300"
-                      )}
-                      style={{
-                        borderColor: isSelected ? field.color : undefined,
-                        backgroundColor: isSelected ? `${field.color}08` : undefined,
-                        boxShadow: isSelected ? `0 0 0 3px ${field.color}15` : undefined,
-                      }}
-                    >
-                      {isSelected && (
-                        <motion.div
-                          initial={{ scale: 0 }}
-                          animate={{ scale: 1 }}
-                          className="absolute top-2 right-2 w-4 h-4 rounded-full flex items-center justify-center"
-                          style={{ backgroundColor: field.color }}
+              ) : (
+                <>
+                  <div className="mb-8">
+                    <div className="flex items-center gap-3 mb-2">
+                      <h1 className="text-3xl font-black text-slate-900 tracking-tight">
+                        Pick your fields
+                      </h1>
+                      {selectedTpl && (
+                        <span
+                          className="text-sm font-bold px-3 py-1 rounded-full"
+                          style={{ backgroundColor: `${selectedTpl.color}15`, color: selectedTpl.color }}
                         >
-                          <Check className="w-2.5 h-2.5 text-white" />
-                        </motion.div>
+                          {selectedTpl.label}
+                        </span>
                       )}
-                      <div
-                        className="w-10 h-10 rounded-xl flex items-center justify-center"
-                        style={{ backgroundColor: `${field.color}15` }}
-                      >
-                        <Icon className="w-5 h-5" style={{ color: field.color }} />
-                      </div>
-                      <span className="text-xs font-bold text-slate-700 text-center leading-tight">
-                        {field.label}
-                      </span>
-                    </motion.button>
-                  );
-                })}
-              </div>
+                    </div>
+                    <p className="text-slate-500 font-medium">
+                      Select the field types you want in your form. You can add, remove, and reorder everything in the builder.
+                    </p>
+                  </div>
 
-              {/* Selection summary */}
-              <div className="flex items-center gap-3 p-4 bg-slate-50 rounded-2xl border border-slate-200">
-                <div className="w-8 h-8 rounded-full bg-[#4361ee]/10 flex items-center justify-center shrink-0">
-                  <BarChart3 className="w-4 h-4 text-[#4361ee]" />
-                </div>
-                <div className="flex-1">
-                  {selectedFields.length === 0 ? (
-                    <span className="text-sm text-slate-500">
-                      No fields selected — you'll start with a blank canvas in the builder.
-                    </span>
-                  ) : (
-                    <span className="text-sm font-semibold text-slate-700">
-                      <span className="text-[#4361ee] font-black">{selectedFields.length}</span> field type{selectedFields.length !== 1 ? "s" : ""} selected →{" "}
-                      {selectedFields.map((id) => FIELD_TYPES.find((f) => f.id === id)?.label).join(", ")}
-                    </span>
-                  )}
-                </div>
-                {selectedFields.length > 0 && (
-                  <button
-                    onClick={() => setSelectedFields([])}
-                    className="text-xs font-bold text-slate-400 hover:text-red-500 transition-colors"
-                  >
-                    Clear
-                  </button>
-                )}
-              </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 mb-6">
+                    {FIELD_TYPES.map((field) => {
+                      const Icon = field.icon;
+                      const isSelected = selectedFields.includes(field.id);
+                      return (
+                        <motion.button
+                          key={field.id}
+                          whileHover={{ y: -3 }}
+                          whileTap={{ scale: 0.95 }}
+                          onClick={() => toggleField(field.id)}
+                          className={cn(
+                            "relative flex flex-col items-center gap-2.5 p-4 rounded-2xl border-2 transition-all duration-200 bg-white shadow-sm hover:shadow-md",
+                            isSelected ? "shadow-md" : "border-slate-200 hover:border-slate-300"
+                          )}
+                          style={{
+                            borderColor: isSelected ? field.color : undefined,
+                            backgroundColor: isSelected ? `${field.color}08` : undefined,
+                            boxShadow: isSelected ? `0 0 0 3px ${field.color}15` : undefined,
+                          }}
+                        >
+                          {isSelected && (
+                            <motion.div
+                              initial={{ scale: 0 }}
+                              animate={{ scale: 1 }}
+                              className="absolute top-2 right-2 w-4 h-4 rounded-full flex items-center justify-center"
+                              style={{ backgroundColor: field.color }}
+                            >
+                              <Check className="w-2.5 h-2.5 text-white" />
+                            </motion.div>
+                          )}
+                          <div
+                            className="w-10 h-10 rounded-xl flex items-center justify-center"
+                            style={{ backgroundColor: `${field.color}15` }}
+                          >
+                            <Icon className="w-5 h-5" style={{ color: field.color }} />
+                          </div>
+                          <span className="text-xs font-bold text-slate-700 text-center leading-tight">
+                            {field.label}
+                          </span>
+                        </motion.button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Selection summary */}
+                  <div className="flex items-center gap-3 p-4 bg-slate-50 rounded-2xl border border-slate-200">
+                    <div className="w-8 h-8 rounded-full bg-[#4361ee]/10 flex items-center justify-center shrink-0">
+                      <BarChart3 className="w-4 h-4 text-[#4361ee]" />
+                    </div>
+                    <div className="flex-1">
+                      {selectedFields.length === 0 ? (
+                        <span className="text-sm text-slate-500">
+                          No fields selected — you'll start with a blank canvas in the builder.
+                        </span>
+                      ) : (
+                        <span className="text-sm font-semibold text-slate-700">
+                          <span className="text-[#4361ee] font-black">{selectedFields.length}</span> field type{selectedFields.length !== 1 ? "s" : ""} selected →{" "}
+                          {selectedFields.map((id) => FIELD_TYPES.find((f) => f.id === id)?.label).join(", ")}
+                        </span>
+                      )}
+                    </div>
+                    {selectedFields.length > 0 && (
+                      <button
+                        onClick={() => setSelectedFields([])}
+                        className="text-xs font-bold text-slate-400 hover:text-red-500 transition-colors"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
             </motion.div>
           )}
 
@@ -653,7 +810,7 @@ export default function NewFormPage() {
             </div>
 
           <div className="flex items-center gap-3">
-            {step < TOTAL_STEPS ? (
+            {step < TOTAL_STEPS && !(step === 2 && selectedTemplate === "ai") ? (
               <motion.button
                 whileHover={{ scale: 1.03 }}
                 whileTap={{ scale: 0.97 }}
@@ -673,11 +830,11 @@ export default function NewFormPage() {
               <motion.button
                 whileHover={{ scale: 1.03 }}
                 whileTap={{ scale: 0.97 }}
-                onClick={handleCreate}
-                disabled={isCreating || !formDetails.title.trim()}
+                onClick={selectedTemplate === "ai" && step === 2 ? handleAICreate : handleCreate}
+                disabled={isCreating || (selectedTemplate !== "ai" && !formDetails.title.trim())}
                 className={cn(
                   "flex items-center gap-2 px-7 py-3 rounded-xl font-bold text-sm transition-all",
-                  formDetails.title.trim() && !isCreating
+                  (selectedTemplate === "ai" || formDetails.title.trim()) && !isCreating
                     ? "bg-gradient-to-r from-[#4361ee] to-[#7209b7] text-white shadow-lg shadow-[#4361ee]/25 hover:opacity-90"
                     : "bg-slate-100 text-slate-400 cursor-not-allowed"
                 )}
@@ -690,7 +847,7 @@ export default function NewFormPage() {
                 ) : (
                   <>
                     <Sparkles className="w-4 h-4" />
-                    Open Builder
+                    {selectedTemplate === "ai" && step === 2 ? "Generate Form" : "Open Builder"}
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}

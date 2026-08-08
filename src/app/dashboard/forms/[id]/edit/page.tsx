@@ -20,7 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 export default function EditFormPage() {
   const { id } = useParams();
   const router = useRouter();
-  const { isPreviewMode, togglePreviewMode, form, hydrateFromAI } = useFormStore();
+  const { isPreviewMode, togglePreviewMode, form, hydrateFromAI, setForm } = useFormStore();
 
   const [isSaving, setIsSaving] = React.useState(false);
   const [isAIModalOpen, setIsAIModalOpen] = React.useState(false);
@@ -28,8 +28,26 @@ export default function EditFormPage() {
   const [isGenerating, setIsGenerating] = React.useState(false);
 
   useEffect(() => {
-    console.log(`Loaded form ID: ${id}`);
-  }, [id]);
+    async function loadForm() {
+      try {
+        const res = await fetch(`/api/forms/${id}`);
+        const result = await res.json();
+        if (result.success && result.data) {
+          setForm({
+            id: result.data.formId,
+            title: result.data.title,
+            description: result.data.description,
+            fields: result.data.fields || [],
+          });
+        }
+      } catch (err) {
+        console.error("Failed to fetch form:", err);
+      }
+    }
+    if (id) {
+      loadForm();
+    }
+  }, [id, setForm]);
 
   const handleSave = async () => {
     setIsSaving(true);

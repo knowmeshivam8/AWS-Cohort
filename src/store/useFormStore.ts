@@ -28,6 +28,7 @@ interface FormStore {
   isPreviewMode: boolean;
   
   // Actions
+  setForm: (form: FormSchema) => void;
   setFormTitle: (title: string) => void;
   setFormDescription: (description: string) => void;
   addField: (field: FormField, index?: number) => void;
@@ -53,6 +54,8 @@ export const useFormStore = create<FormStore>((set) => ({
   },
   activeFieldId: null,
   isPreviewMode: false,
+
+  setForm: (form) => set({ form, activeFieldId: null }),
 
   setFormTitle: (title) =>
     set((state) => ({ form: { ...state.form, title } })),
